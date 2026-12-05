@@ -17,7 +17,11 @@ PHYSICS_KEYS = ("kinematic", "constitutive", "moment", "equilibrium")
 
 
 class Trainer:
-    """Train PCRB-Net with one fixed tensor-product Gauss rule."""
+    """Train PCRB-Net with the fixed-G=8 Chapter 4 procedure.
+
+    Loss weights and learning rates follow staged schedules with the configured
+    cosine transition windows; the quadrature order itself remains fixed.
+    """
 
     def __init__(self, config):
         self.cfg = config
@@ -35,6 +39,8 @@ class Trainer:
 
         tf = require_tf()
         tf.keras.backend.set_floatx(config.get("dtype", "float64"))
+        # This integer initializes TensorFlow's pseudo-random generators for
+        # repeatable network initialization/sampling. It is not a dataset ID.
         tf.keras.utils.set_random_seed(config.get("seed", 42))
         dc, nc = config["domain"], config["network"]
         self.problem = build_problem(config)

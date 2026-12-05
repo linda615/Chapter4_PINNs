@@ -1,3 +1,11 @@
+"""Local test functions and fixed tensor-product Gauss–Legendre rules.
+
+Each artificial rectangular subdomain uses tensor-product Legendre bubble
+tests. Their zero trace removes artificial cell-boundary terms after integration
+by parts. Quadrature points are numerical integration nodes, not training data
+drawn from an external dataset.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -19,7 +27,12 @@ class RectMesh:
 
 
 def legendre_bubbles(order: int, xi: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Bubble basis b_k=(1-xi^2)P_k and derivatives on [-1,1]."""
+    """Return the first ``order`` Legendre bubbles and their derivatives.
+
+    ``b_k=(1-xi^2)P_k`` vanishes at both ends of the reference interval. The
+    two-dimensional local tests are tensor products of these one-dimensional
+    bubbles, so their traces vanish on every artificial subdomain boundary.
+    """
     vals, ders = [], []
     for k in range(order):
         p = Legendre.basis(k)
@@ -46,7 +59,7 @@ def cell_rule(cell: np.ndarray, quadrature_order: int, test_order: int) -> dict[
 
 
 def batched_cell_rule(cells: np.ndarray, quadrature_order: int, test_order: int) -> dict[str, np.ndarray]:
-    """Stack equal-order cell rules for vectorized weak-form evaluation."""
+    """Stack equal-order fixed cell rules for vectorized weak-form evaluation."""
     rules = [cell_rule(cell, quadrature_order, test_order) for cell in np.asarray(cells)]
     if not rules:
         raise ValueError("At least one cell is required")

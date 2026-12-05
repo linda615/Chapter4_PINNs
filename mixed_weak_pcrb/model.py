@@ -1,3 +1,11 @@
+"""Four-branch PCRB-Net architecture and simply supported output transform.
+
+The network returns eight dimensionless field components grouped into four
+physical branches: w, beta=(beta_x,beta_y), M=(M_xx,M_yy,M_xy), and
+Q=(Q_x,Q_y). Output scales condition the branch amplitudes before the hard
+boundary transform is applied.
+"""
+
 from __future__ import annotations
 
 def require_tf():
@@ -47,7 +55,7 @@ def build_model(width=48, trunk_depth=3, branch_depth=2, activation="tanh", lx=1
             }
 
         def raw_outputs(self, xy, training=False):
-            """Return unscaled configured-head outputs before boundary envelopes."""
+            """Return raw branch-head outputs before scaling and boundary transforms."""
             xn, yn = xy[:, 0:1]/lx, xy[:, 1:2]/ly
             z = tf.concat([2.0*xn-1.0, 2.0*yn-1.0], axis=1)
             for layer in self.trunk:
@@ -75,8 +83,11 @@ def build_model(width=48, trunk_depth=3, branch_depth=2, activation="tanh", lx=1
                 for name in ("w", "beta", "moment", "shear")
             }
             xn, yn = xy[:, 0:1]/lx, xy[:, 1:2]/ly
-            # Normalized envelopes have maximum one, so they impose essential
-            # conditions without unintentionally shrinking the physical scale.
+            # Normalized envelopes encode the homogeneous simply supported
+            # conditions used in the thesis examples: w=0 and M_nn=0 on the
+            # corresponding edges. The beta envelopes enforce compatibility
+            # with the tangential derivative of the identically zero edge w.
+            # These transforms are specific to this rectangular support case.
             out["w"] = 16.0*xn*(1.0-xn)*yn*(1.0-yn)*out["w"]
             beta = out["beta"]
             out["beta"] = tf.concat([

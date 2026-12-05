@@ -1,3 +1,11 @@
+"""Mixed local weak residuals and the fixed-quadrature training loss.
+
+Kinematic and constitutive relations are locally projected, while the
+moment–shear and transverse-equilibrium relations are integrated by parts with
+bubble test functions. Consequently, the loss requires at most first-order
+automatic derivatives of the network outputs.
+"""
+
 from __future__ import annotations
 
 from .model import require_tf
@@ -19,7 +27,7 @@ def batch_jacobian(tape, field, xy, name):
 
 
 def batched_cell_residuals(model, problem, cells, quadrature_order, test_order, dtype="float64", training=True):
-    """Evaluate all cells with one network call and one Jacobian pair."""
+    """Evaluate the four unnormalized local weak residual groups on all cells."""
     tf = require_tf()
     rule = batched_cell_rule(cells, quadrature_order, test_order)
     td = tf.float64 if dtype == "float64" else tf.float32
@@ -52,13 +60,16 @@ def batched_cell_residuals(model, problem, cells, quadrature_order, test_order, 
     ), (ncell, npoint, 3))
     constitutive = tf.stack([project_scalar(moment[:, :, i]-target[:, :, i]) for i in range(3)], axis=2)
 
-    # Weak Q+div(M)=0; M=[Mxx, Myy, Mxy]. Bubble tests make cell boundary terms vanish.
+    # Weak Q+div(M)=0 with M=[Mxx, Myy, Mxy]. Bubble tests vanish on
+    # artificial subdomain boundaries; physical boundary conditions are
+    # imposed separately by the model output transform.
     wx = weights[:, None, :]
     metric_x, metric_y = problem.divergence_factors
     rq_x = tf.reduce_sum(wx*(phi*shear[:, None, :, 0] - metric_x*grad_phi[:, :, :, 0]*moment[:, None, :, 0] - metric_y*grad_phi[:, :, :, 1]*moment[:, None, :, 2]), axis=2)/scale
     rq_y = tf.reduce_sum(wx*(phi*shear[:, None, :, 1] - metric_x*grad_phi[:, :, :, 0]*moment[:, None, :, 2] - metric_y*grad_phi[:, :, :, 1]*moment[:, None, :, 1]), axis=2)/scale
     moment_balance = tf.stack([rq_x, rq_y], axis=2)
     load = tf.reshape(problem.load_tf(xy), (ncell, npoint))
+    # Weak div(Q)-q=0 after one integration by parts.
     equilibrium = tf.reduce_sum(wx*(-metric_x*grad_phi[:, :, :, 0]*shear[:, None, :, 0]-metric_y*grad_phi[:, :, :, 1]*shear[:, None, :, 1]-phi*load[:, None, :]), axis=2)/scale
     return {"kinematic": kin, "constitutive": constitutive, "moment": moment_balance, "equilibrium": equilibrium}
 
@@ -69,7 +80,11 @@ def residual_loss_per_cell(residuals, weights):
 
 
 def normalize_residuals(residuals, residual_scales):
-    """Nondimensionalize projected residual components with fixed prior scales."""
+    """Nondimensionalize residual groups with fixed physics-prior RMS scales.
+
+    These equation scales balance different residual dimensions and magnitudes;
+    they are distinct from the branch output scales used by the network.
+    """
     if residual_scales is None:
         return residuals
     tf = require_tf()
@@ -90,7 +105,12 @@ def normalize_residuals(residuals, residual_scales):
 
 def fixed_group_loss(model, problem, cells, order, test_order, weights, dtype,
                      residual_scales=None):
-    """Physical weak-form loss evaluated with exactly one fixed Gauss order."""
+    """Evaluate the weighted weak loss with one fixed Gauss order.
+
+    No adaptive quadrature or inter-order consistency penalty is used in this
+    review implementation. The reported Chapter 4 training configurations use
+    ``order=8``.
+    """
     tf = require_tf()
     raw_residuals = batched_cell_residuals(model, problem, cells, order, test_order, dtype)
     residuals = normalize_residuals(raw_residuals, residual_scales)

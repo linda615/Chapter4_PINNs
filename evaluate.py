@@ -1,3 +1,5 @@
+"""Evaluate a trained Chapter 4 checkpoint against its validation reference."""
+
 from __future__ import annotations
 
 import argparse
@@ -12,7 +14,7 @@ from mixed_weak_pcrb.runtime import configure_device
 
 def main():
     parser = argparse.ArgumentParser(description="Evaluate a trained PCRB-Net checkpoint.")
-    parser.add_argument("--config", required=True, help="Path to a resolved JSON config.")
+    parser.add_argument("--config", required=True, help="Path to a complete Chapter 4 case JSON config.")
     parser.add_argument("--weights", help="Checkpoint path; defaults to pretrained/<case>.")
     parser.add_argument("--output", help="Validation output directory.")
     parser.add_argument("--grid-size", type=int, default=201)

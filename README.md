@@ -2,6 +2,8 @@
 
 Reference implementation and numerical records for Chapter 4, *Local weak-form method for bending deformation of rock strata*. The model uses eight physical fields: deflection, two rotations, three bending moments and two shear forces. Four residual branches group these fields by physical role. The ablation configurations also support eight scalar branches.
 
+The repository is not an external dataset release. Training points and quadrature points are generated from the prescribed computational domain, load, material parameters, and boundary conditions. Analytical, Navier-series, and Ritz reference fields are used only for post-training verification; they are not used as supervised labels in the Chapter 4 training loss.
+
 ## Method and cases
 
 - First-order mixed equations with local Petrov–Galerkin residuals and analytical bubble test functions.
@@ -9,6 +11,19 @@ Reference implementation and numerical records for Chapter 4, *Local weak-form m
 - Component-wise output scales and optional prior-RMS residual normalization.
 - Fixed tensor-product Gauss–Legendre training quadrature, `G=8`.
 - Post-training verification on independent points, an expanded test space and higher-order quadrature.
+
+Integration by parts limits automatic differentiation in the local weak loss to at most first-order derivatives. The independent weak-residual check keeps the trained network parameters and local subdomain partition fixed, but uses eight test modes per coordinate and `G=14` quadrature. “Independent” refers to a verification configuration independent of the training test/quadrature setting, not to a separate measured dataset. Staged training weights are not applied to the reported validation residuals.
+
+### Thesis terminology and code names
+
+| Thesis relation | Code key | Predicted fields involved |
+|---|---|---|
+| Kinematic relation | `kinematic` | `w`, `beta` |
+| Constitutive relation | `constitutive` | `beta`, `moment` |
+| Moment–shear relation | `moment` | `moment`, `shear` |
+| Transverse-equilibrium relation | `equilibrium` | `shear`, prescribed load |
+
+`output_scale` conditions the amplitudes of raw network branches. Residual normalization uses separate prior RMS scales to balance the four equation groups. They serve different numerical purposes and should not be interpreted as the same scale.
 
 | Section | Configuration | Output activation | Reference solution |
 |---|---|---|---|
@@ -83,6 +98,14 @@ python train_ablation.py --config configs/seeds/seed42_unnormalized.json
 ```
 
 The other repeat configurations use seeds `7` and `2026`. Six independent CPU runs underlie Table 4.15. Its seed-42 pair is a separate retraining batch; original A and B are excluded. Standard deviations use `ddof=1`, with `n=3` for each normalization setting.
+
+The integers `42`, `7`, and `2026` are pseudo-random generator states controlling network initialization and stochastic sampling; they are not dataset numbers or public-data identifiers. The values `2051`, `2052`, and `2053` appearing in Chapter 3 are likewise pseudo-random seeds for a different method, not missing data files from this Chapter 4 repository.
+
+Because neural-network optimization can vary across hardware, operating systems, and numerical-library builds, small differences from the supplied verification metrics may occur. Each configuration records the pseudo-random seed, network architecture, physical parameters, staged loss-weight schedule, learning-rate schedule, and fixed quadrature setting.
+
+### Scope and limitations
+
+The released implementation supports the rectangular, homogeneous simply supported boundary setting used by the three Chapter 4 examples. The numerical conclusions should be interpreted within the loads, geometries, material distributions, and parameter ranges validated in the thesis. The repository does not claim general engineering validation for arbitrary supports, geometries, constitutive laws, or field data.
 
 Original A is `pretrained/local_load_plate/model.weights.h5`, shared by Section 4.4.3, Tables 4.13–4.14 and the final strong/weak comparison. B–D and all six CPU repeat checkpoints are included. `metadata/manifest.json` records configurations, relative paths, hashes and training provenance.
 

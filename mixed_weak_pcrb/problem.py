@@ -18,7 +18,11 @@ RESIDUAL_SCALE_COMPONENTS = {
 
 
 def resolve_output_scales(config, problem) -> tuple[dict[str, np.ndarray], str]:
-    """Return grouped network scales, honoring an optional explicit config override."""
+    """Return branch-amplitude scales, honoring an explicit config override.
+
+    These scales condition the raw network outputs. They do not normalize the
+    four governing-equation residual groups.
+    """
     explicit = config.get("output_scale")
     if explicit is None:
         return {
@@ -46,10 +50,11 @@ def resolve_output_scales(config, problem) -> tuple[dict[str, np.ndarray], str]:
 def resolve_residual_scales(config, problem) -> tuple[dict[str, np.ndarray] | None, str]:
     """Return fixed physics-based scales for equation-wise loss normalization.
 
-    The scales deliberately come from ``problem.residual_scales`` rather than
-    ``config.output_scale``.  An explicit network-output scale may be selected
-    from a reference solution for a benchmark, whereas residual normalization
-    must remain available when the solution is unknown.
+    Residual scales come from ``problem.residual_scales`` rather than
+    ``config.output_scale`` because the two sets serve different numerical
+    purposes. In the final Chapter 4 configurations, both are determined from
+    prescribed loads, geometry, material parameters, and characteristic wave
+    numbers; post-training reference fields are not used as training labels.
     """
     settings = config.get("weak_form", {}).get("residual_normalization", {})
     if not settings.get("enabled", False):
@@ -107,8 +112,9 @@ class NavierPlate:
         """Physics-based peak scales for dimensionless network branch outputs.
 
         These follow from the known load wave numbers and plate parameters, not
-        from sampled solution labels. They equal the analytical peak magnitudes
-        for the single Navier mode used by this verification problem.
+        from sampled reference labels. For this prescribed single-mode problem,
+        the closed-form physics prior coincides with the corresponding peak
+        response magnitude before the configured safety margin is applied.
         """
         a, ax, ay, d, nu = abs(self.amplitude), self.ax, self.ay, self.rigidity, self.poisson
         margin = self.output_scale_margin
@@ -425,7 +431,7 @@ class LocalGaussianPlate:
 
     @property
     def output_scale_source(self) -> str:
-        return "known-load first sine mode followed by physics-only pretraining calibration"
+        return "known-load first sine mode from prescribed problem parameters"
 
     def load_numpy(self, xy: np.ndarray) -> np.ndarray:
         xy = np.asarray(xy, dtype=float)
@@ -462,7 +468,7 @@ class LocalGaussianPlate:
         return np.sum((left@coefficient)*right, axis=1)
 
     def exact_numpy(self, xy: np.ndarray) -> dict[str, np.ndarray]:
-        """Converged Navier-series reference fields on the unit square."""
+        """Evaluate the converged Navier-series post-training reference fields."""
         xy = np.asarray(xy, dtype=float)
         modal, wave = self.modal_data, self.modal_data["wave"]
         result = {
@@ -713,7 +719,7 @@ class HeterogeneousRoofPlate:
 
     @cached_property
     def ritz_data(self) -> dict[str, np.ndarray]:
-        """Assemble and solve the variable-rigidity sine Ritz reference system."""
+        """Assemble the high-order sine Ritz system used only for validation."""
         from numpy.polynomial.legendre import leggauss
 
         order, count = self.reference_quadrature_order, self.reference_modes
@@ -752,7 +758,7 @@ class HeterogeneousRoofPlate:
         }
 
     def exact_numpy(self, xy: np.ndarray) -> dict[str, np.ndarray]:
-        """Evaluate the independent variable-rigidity Ritz reference fields."""
+        """Evaluate the independent variable-rigidity Ritz validation fields."""
         xy = np.asarray(xy, dtype=float)
         wave = self.ritz_data["wave"]
         coefficients = self.ritz_data["coefficients"]

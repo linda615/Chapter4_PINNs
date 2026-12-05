@@ -1,3 +1,5 @@
+"""Train one fixed-G=8 Chapter 4 PCRB-Net verification case."""
+
 from __future__ import annotations
 
 import argparse
@@ -11,7 +13,7 @@ from mixed_weak_pcrb.runtime import configure_device
 
 def main():
     parser = argparse.ArgumentParser(description="Train the fixed-G=8 PCRB-Net model.")
-    parser.add_argument("--config", required=True, help="Path to a resolved JSON config.")
+    parser.add_argument("--config", required=True, help="Path to a complete Chapter 4 case JSON config.")
     parser.add_argument("--epochs", type=int, help="Optional short-run override.")
     parser.add_argument("--output", help="Fresh output directory; existing runs are never overwritten.")
     parser.add_argument("--device", choices=("cpu", "gpu"), default="cpu")

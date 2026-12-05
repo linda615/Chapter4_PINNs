@@ -1,3 +1,9 @@
+"""Post-training field, balance, boundary, strong-, and weak-residual checks.
+
+Reference solutions are evaluated only after training. They do not enter the
+Chapter 4 physics-informed loss or update the network parameters.
+"""
+
 from __future__ import annotations
 
 import csv
@@ -59,7 +65,11 @@ def field_error_metrics(predicted, exact):
 
 
 def strong_residual_metrics(model, problem, xy, dtype="float64", batch_size=2048):
-    """Independent pointwise check of all four mixed equations."""
+    """Check all four mixed equations at an independent interior point grid.
+
+    “Independent” refers to points not used by the local weak training rule; it
+    does not denote a separate experimental or public dataset.
+    """
     tf, td = require_tf(), _dtype(dtype)
     sums = {k: 0.0 for k in ("kinematic", "constitutive", "moment", "equilibrium")}
     maxima = dict(sums)
@@ -136,6 +146,12 @@ def global_balance(model, problem, dtype="float64", order=64):
 
 
 def weak_validation(model, problem, mesh, dtype="float64", test_order=4, quadrature_order=12):
+    """Re-evaluate local weak residuals with fixed parameters and a richer rule.
+
+    The final thesis uses eight test modes per coordinate and G=14 for this
+    check, compared with the fixed G=8 training rule. Staged training weights
+    are deliberately excluded from the reported validation residuals.
+    """
     residuals = batched_cell_residuals(model, problem, mesh.cells, quadrature_order, test_order, dtype, training=False)
     arrays = {key: value.numpy() for key, value in residuals.items()}
     per_cell = np.zeros(len(mesh.cells))
@@ -152,6 +168,7 @@ def weak_validation(model, problem, mesh, dtype="float64", test_order=4, quadrat
 
 
 def save_field_csv(path, xy, predicted, exact):
+    """Save predictions and case-specific post-training reference fields."""
     pred, ref = flatten_fields(predicted), flatten_fields(exact)
     header = ["x", "y"]+[f"pred_{n}" for n in FIELD_NAMES]+[f"exact_{n}" for n in FIELD_NAMES]+[f"error_{n}" for n in FIELD_NAMES]
     np.savetxt(path, np.c_[xy, pred, ref, pred-ref], delimiter=",", header=",".join(header), comments="")
@@ -206,7 +223,7 @@ def save_cell_diagnostics(path, mesh, residuals):
 
 def plot_representative_fields(output, grid_shape, extent, predicted_values, reference_values,
                                reference_label="解析解", coordinate_labels=(r"$x$", r"$y$")):
-    """Plot w, M_xy and Q_x as analytical, predicted and absolute-error fields."""
+    """Plot reference, PCRB-Net prediction, and absolute error for w, M_xy, Q_x."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -329,6 +346,12 @@ def evaluate(
     weights_path=None,
     validation_output=None,
 ):
+    """Run the Chapter 4 post-training verification workflow.
+
+    By default, fields are compared on a 201x201 grid, pointwise strong
+    residuals on an independent 81x81 interior grid, and local weak residuals
+    with eight test modes per direction and G=14 quadrature.
+    """
     tf = require_tf()
     tf.keras.backend.set_floatx(config.get("dtype", "float64"))
     dc, nc = config["domain"], config["network"]
